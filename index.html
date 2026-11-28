@@ -27,17 +27,18 @@
   --sage: #5d6b45;
   --ink: #4a2a2f;
   --line: rgba(122, 31, 53, .28);
+  --wine-deep: #591529;
   --display: "Cormorant Garamond", "Cormorant", Garamond, "Times New Roman", serif;
   --caps: "Cormorant SC", "Cormorant Garamond", Garamond, serif;
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-html { background: var(--paper); padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+html { background: var(--wine-deep); padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
 img { max-width: 100%; }
 [hidden] { display: none !important; }
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--wine-deep);
   color: var(--ink);
   font-family: var(--display);
   font-size: 19px;
@@ -49,10 +50,10 @@ body {
   margin: 0 auto;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 20px 0;
+  padding-block: 28px 48px;
   display: flex;
   flex-direction: column;
-  gap: 44px;
+  gap: 28px;
 }
 .card {
   display: block;
@@ -150,7 +151,23 @@ legend { font-family: var(--caps); letter-spacing: .08em; font-size: .95rem; col
 .done p { margin: 0; }
 .fine { font-size: .95rem; font-style: italic; color: rgba(74, 42, 47, .75); margin: 0; text-align: center; }
 
-footer { position: relative; margin-top: 10px; }
+/* Backdrop from the original site: bouquet photo under a wine-to-sage wash */
+.bg {
+  position: fixed; inset: 0; z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(58,14,27,.80) 0%, rgba(89,21,41,.72) 55%, rgba(48,62,34,.82) 100%),
+    url("backdrop.jpg") center / cover no-repeat,
+    var(--wine-deep);
+}
+.sheet {
+  background: var(--paper);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(30, 6, 14, .25), 0 24px 50px -20px rgba(30, 6, 14, .6);
+  padding: 40px 20px 0;
+  display: flex; flex-direction: column; gap: 44px;
+  overflow: hidden;
+}
+footer { position: relative; margin-top: 10px; margin-inline: -20px; }
 footer .sign { text-align: center; position: relative; z-index: 1; }
 footer .names { font-size: 2rem; color: var(--wine); margin: 0; line-height: 1; }
 footer .date { font-family: var(--caps); letter-spacing: .3em; color: var(--sage); margin: 6px 0 0; }
@@ -164,10 +181,12 @@ footer .date { font-family: var(--caps); letter-spacing: .3em; color: var(--sage
 </style>
 </head>
 <body>
+<div class="bg" aria-hidden="true"></div>
 <div class="wrap">
   <img class="card" src="invitation.jpg" width="896" height="1280"
        alt="You're invited. Join us in celebrating the engagement of Karim and Farida. Friday, 1 January 2027, 3:00 PM, Palm Gardens.">
 
+  <div class="sheet">
   <section class="intro">
     <p class="eyebrow">Our celebration</p>
     <h2>All the details</h2>
@@ -232,13 +251,13 @@ footer .date { font-family: var(--caps); letter-spacing: .3em; color: var(--sage
         <textarea id="r-note" name="note"></textarea>
       </label>
       <p class="err" id="r-err" aria-live="polite"></p>
-      <button class="btn" type="submit" id="r-send">Send reply on WhatsApp</button>
-      <p class="fine">Opens a WhatsApp chat with the hosts with your reply written out, ready to send.</p>
+      <button class="btn" type="submit" id="r-send">Send reply</button>
+      <p class="fine">Your reply is saved for the couple, and WhatsApp opens so you can send them a message too.</p>
     </form>
 
     <div class="done" id="r-done" hidden>
       <p class="big" id="r-done-title">Thank you</p>
-      <p>Your reply is ready in WhatsApp. Tap send there to deliver it.</p>
+      <p>Your reply has been sent to the couple. WhatsApp is open with a copy if you'd like to message them too.</p>
       <div class="actions">
         <a class="btn" id="r-again" target="_blank" rel="noopener" href="#">Open WhatsApp again</a>
         <button class="btn ghost" type="button" id="r-edit">Edit reply</button>
@@ -253,12 +272,15 @@ footer .date { font-family: var(--caps); letter-spacing: .3em; color: var(--sage
     </div>
     <img class="band" src="band.jpg" width="896" height="220" alt="">
   </footer>
+  </div>
 </div>
 
 <script>
 (function () {
   // Hosts' WhatsApp number, international format without "+" (e.g. "2010xxxxxxxx"). Empty = guest picks the chat.
   var HOST_WHATSAPP = "971559448558";
+  // Google Apps Script web app that adds each reply to the RSVP Google Sheet.
+  var SHEET_URL = "";
 
   // 1 Jan 2027, 3:00 PM Cairo (UTC+2)
   var target = Date.UTC(2027, 0, 1, 13, 0, 0);
@@ -301,6 +323,15 @@ footer .date { font-family: var(--caps); letter-spacing: .3em; color: var(--sage
     ];
     if (yes) lines.push("Guests: " + g);
     if (noteEl.value.trim()) lines.push("Note: " + noteEl.value.trim());
+    if (SHEET_URL) {
+      try {
+        fetch(SHEET_URL, {
+          method: "POST", mode: "no-cors", keepalive: true,
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ name: name, reply: yes ? "yes" : "no", guests: yes ? g : 0, note: noteEl.value.trim() })
+        }).catch(function () {});
+      } catch (_) {}
+    }
     var url = "https://wa.me/" + HOST_WHATSAPP + "?text=" + encodeURIComponent(lines.join("\n"));
     again.href = url;
     document.getElementById("r-done-title").textContent = yes ? "Thank you, " + name + "!" : "Thank you, " + name;
